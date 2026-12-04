@@ -27,7 +27,7 @@ namespace SingleTact_Demo
     public partial class GUI : Form
     {
         private bool backgroundIsFinished_ = false;  // Flag to check background thread is finished
-        private double measuredFrequency_ = 50;  // Sensor update rate
+        private double measuredFrequency_ = 0;  // Sensor update rate
         private int timerItr_ = 0;  // Some things are slower that the timer frequency
         private bool isFirstFrame_ = true; // Is first frame after boot
         private const int graphXRange_ = 30; // 30 seconds
@@ -40,8 +40,8 @@ namespace SingleTact_Demo
         // Poll quickly so that the Windows timer resolution does not become the
         // acquisition bottleneck. Limit the rate per sensor when accepting frames.
         private const int MAX_ACQUISITION_RATE_HZ = 1000;
-        private const int MAX_RECORDED_SAMPLE_RATE_HZ = 150;
-        private const double MIN_RECORDED_SAMPLE_PERIOD_SECONDS = 1.0 / MAX_RECORDED_SAMPLE_RATE_HZ;
+        internal const int MAX_RECORDED_SAMPLE_RATE_HZ = 150;
+
         private const int ACQUISITION_LOOP_PERIOD_MS = 1000 / MAX_ACQUISITION_RATE_HZ;
         private System.Threading.Timer acquisitionTimer_ = null;
         private volatile bool acquisitionRunning_ = false;
@@ -568,6 +568,12 @@ namespace SingleTact_Demo
         {
             if (acquisitionRunning_)
                 return;
+            lock (workThreadLock)
+            {
+                foreach (USBdevice_GUI USB in USBdevices)
+                    USB.Cadence.Reset();
+                measuredFrequency_ = 0;
+            }
 
             disconnectHandled_ = false;
             backgroundIsFinished_ = false;
@@ -705,21 +711,14 @@ namespace SingleTact_Demo
                     return;
                 }
 
-                // Reject stale packets and independently cap each USB sensor at 100 Hz.
-                // Keeping the polling loop fast avoids the coarse Windows timer resolution
-                // reducing a requested 100 Hz loop to roughly 60-70 Hz.
+                // Keep the sampling phase when a poll arrives after its deadline.
+                // A minimum gap from the last accepted sample can turn this
+                // 150 Hz target into about 83 Hz when USB polls take 3 ms.
                 lock (workThreadLock)
                 {
-                    if (USB.lastTimeStamp > 0)
-                    {
-                        double samplePeriod = newFrame.TimeStamp - USB.lastTimeStamp;
-
-                        if (samplePeriod <= 0 ||
-                            samplePeriod + 1e-9 < MIN_RECORDED_SAMPLE_PERIOD_SECONDS)
-                        {
-                            return;
-                        }
-                    }
+                    if ((USB.lastTimeStamp > 0 && newFrame.TimeStamp <= USB.lastTimeStamp)
+                        || !USB.Cadence.TryAccept(newFrame.TimeStamp))
+                        return;
                 }
 
                 USB.addFrame(newFrame);
@@ -736,13 +735,10 @@ namespace SingleTact_Demo
                         hasStartTime = true;
                     }
 
-                    //Calculate rate
-                    double delta = newFrame.TimeStamp - USB.lastTimeStamp; // calculate delta relative to this USB's previous reading
-                    if (delta > 0)
-                    {
-                        measuredFrequency_ = measuredFrequency_ * 0.95 + 0.05 * (1.0 / delta);  //Averaging
-                        //measuredFrequency_ = 1/delta;
-                    }
+                    // Report actual accepted samples / elapsed time for the
+                    // selected sensor, rather than averaging reciprocal gaps.
+                    if (Object.ReferenceEquals(singleTact, activeSingleTact))
+                        measuredFrequency_ = USB.Cadence.MeasuredHertz;
 
                     USB.setTimestamp(newFrame.TimeStamp);
                 }
@@ -765,7 +761,12 @@ namespace SingleTact_Demo
             //Update update rate
             timerItr_++;
             if (0 == timerItr_ % 5)
-                this.Text = Application.ProductName + " - Version " + Application.ProductVersion + " [ " + measuredFrequency_.ToString("##0") + " Hz ]";
+            {
+                double rate;
+                lock (workThreadLock) { rate = measuredFrequency_; }
+                string rateText = rate > 0 ? rate.ToString("0") + " Hz" : "measuring";
+                this.Text = Application.ProductName + " - Version " + Application.ProductVersion + " [ " + rateText + " ]";
+            }
             memorySpaceBar.Value = memorySpaceUse;
         }
 

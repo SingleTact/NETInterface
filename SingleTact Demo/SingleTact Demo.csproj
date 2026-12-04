@@ -94,6 +94,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="USBDevice_GUI.cs" />
+    <Compile Include="SampleCadence.cs" />
     <Compile Include="GUI.cs">
       <SubType>Form</SubType>
     </Compile>

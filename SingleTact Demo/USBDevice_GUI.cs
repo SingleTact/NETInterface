@@ -14,6 +14,7 @@ namespace SingleTact_Demo
     public class USBdevice_GUI : USBdevice
     {
         private SingleTactData _dataBuffer;
+        internal readonly SampleCadence Cadence = new SampleCadence(GUI.MAX_RECORDED_SAMPLE_RATE_HZ);
 
         public new bool Initialise(string portName)
         {
