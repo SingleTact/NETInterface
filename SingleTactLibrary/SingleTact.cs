@@ -64,29 +64,65 @@ namespace SingleTactLibrary
         /// </summary>
         public void PushSettingsToHardware()
         {
-            for (int i = 0; i < 1; i++)  //We need to do this over 1 transfers
+            if (!TryPushSettingsToHardware())
+                MessageBox.Show("Failed to write settings or wait for the sensor to settle.",
+                    "Sensor settings", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+
+        private bool TryPushSettingsToHardware()
+        {
+            const int PacketSize = 16;
+            int checksumSize = Settings.FirmwareVersion > 1 && Settings.FirmwareVersion < 255 ? 1 : 0;
+            byte checksum = 0;
+            byte[] toSend = new byte[PacketSize];
+            for (int j = 0; j < PacketSize - checksumSize; j++)
             {
-                const int PacketSize = 16;
-                int checksumSize = 0;
-                if (Settings.FirmwareVersion > 1 && Settings.FirmwareVersion < 255)
-                    checksumSize = 1;
-                byte checksum = 0;
-                byte[] toSend = new byte[PacketSize];
-
-                for (int j = 0; j < (PacketSize - checksumSize); j++)
-                {
-                    toSend[j] = Settings.SettingsRaw[i * PacketSize + j];
-                    checksum += toSend[j];
-                }
-                if (checksumSize > 0)
-                    toSend[PacketSize - checksumSize] = checksum;
-                if (!arduino_.WriteToMainRegister(toSend, (byte)(i * (PacketSize - checksumSize)), i2cAddress_))
-                {
-                    MessageBox.Show("Failed to write settings", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                }
-
-                Thread.Sleep(50); //Give the sensor time to write to flash
+                toSend[j] = Settings.SettingsRaw[j];
+                checksum += toSend[j];
             }
+            if (checksumSize > 0)
+                toSend[PacketSize - checksumSize] = checksum;
+            if (!arduino_.WriteToMainRegister(toSend, 0, i2cAddress_))
+                return false;
+
+            Thread.Sleep(50); // Allow the settings write and sensor restart.
+            return WaitForSensorStartup();
+        }
+
+        private bool WaitForSensorStartup()
+        {
+            // Firmware re-tares after its first 100 conversions. A USB write
+            // acknowledgment only confirms transfer, not completion of that tare.
+            const int SettlingConversions = 128;
+            Stopwatch timeout = Stopwatch.StartNew();
+            int previousCounter = -1;
+            int freshConversions = 0;
+            while (timeout.ElapsedMilliseconds < 3000)
+            {
+                byte[] sample = arduino_.ReadFromMainRegister(128, 6, i2cAddress_);
+                if (sample == null || sample.Length != ArduinoSingleTactDriver.TIMESTAMP_SIZE + 6)
+                    return false;
+                int counter = (sample[ArduinoSingleTactDriver.TIMESTAMP_SIZE] << 8)
+                    | sample[ArduinoSingleTactDriver.TIMESTAMP_SIZE + 1];
+                if (previousCounter >= 0)
+                {
+                    int step = (counter - previousCounter) & 0xFFFF;
+                    // Count fresh conversions, not reads of a held sample. A
+                    // reset/large jump starts a new window; normal wrap is valid.
+                    freshConversions = step <= SettlingConversions
+                        ? freshConversions + step : 0;
+                }
+                previousCounter = counter;
+                if (counter >= SettlingConversions && freshConversions >= SettlingConversions)
+                {
+                    // A restarted conversion counter may equal a cached frame.
+                    lastFrame_ = null;
+                    itr_ = 0;
+                    return PullSettingsFromHardware();
+                }
+                Thread.Sleep(10);
+            }
+            return false;
         }
 
         public void resetTimeStamp()
@@ -177,8 +213,7 @@ namespace SingleTactLibrary
         /// <returns>true if successful; false otherwise.</returns>
         public bool Tare()
         {
-            PushSettingsToHardware();
-            return true;
+            return TryPushSettingsToHardware();
         }
 
         /// <summary>

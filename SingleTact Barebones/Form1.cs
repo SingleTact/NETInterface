@@ -27,7 +27,7 @@ namespace SingleTact_Barebones
             if (comPortList.Count == 0)
             {
                 MessageBox.Show(
-                "Failed to start sensor: no serial ports found.\n\nPlease ensure Arduino drivers are installed.\nThis can be checked by looking if the Arduino is identified in Device Manager.\n\nPlease connect the device then restart this application.",
+                "No supported sensor device detected.\n\nConnect your SingleTact/Arduino device, then restart this application.\nIf it is already connected, check its drivers in Device Manager.",
                "Hardware initialisation failed",
                MessageBoxButtons.OK,
                MessageBoxIcon.Exclamation);

@@ -66,7 +66,7 @@ namespace SingleTact_Demo
             if (comPortList.Count == 0)
             {
                 MessageBox.Show(
-                "Failed to start sensor: no serial ports found.\n\nPlease ensure Arduino drivers are installed.\nThis can be checked by looking if the Arduino is identified in Device Manager.\n\nPlease connect the device then restart this application.",
+                "No supported sensor device detected.\n\nConnect your SingleTact/Arduino device, then restart this application.\nIf it is already connected, check its drivers in Device Manager.",
                "Hardware initialisation failed",
                MessageBoxButtons.OK,
                MessageBoxIcon.Exclamation);
@@ -128,7 +128,7 @@ namespace SingleTact_Demo
         private void updateUIforOneDevice()
         {
             //hide GUI elements intended for multiple USBs
-            //hide GUI elements intended for multiple USBs         
+            //hide GUI elements intended for multiple USBs
             tareAll.Text = "Tare";
             int UIOffset = 60;
             if (USBdevices[0].isCalibrated == true && USBdevices[0].singleTact.Settings.FirmwareVersion > 0)
@@ -297,7 +297,7 @@ namespace SingleTact_Demo
                     measurements[i] = measurements[i] * NBtoForceFactor / 512;
             }
 
-            memorySpaceUse = USB.dataBuffer.AddData(measurements, time);  // update 
+            memorySpaceUse = USB.dataBuffer.AddData(measurements, time);  // update
         }
 
         private void updateGraph(USBdevice_GUI USB)
@@ -379,7 +379,7 @@ namespace SingleTact_Demo
         /// <summary>
         /// Finds a character to separate exported values.
         /// </summary>
-        /// <returns>A semi-colon for locales where comma is the decimal 
+        /// <returns>A semi-colon for locales where comma is the decimal
         /// separator; otherwise a comma.</returns>
         private string safeSeparator()
         {
@@ -529,6 +529,11 @@ namespace SingleTact_Demo
                 if (singletact.Tare())
                 {
                     RefreshFlashSettings_Click(null, null);
+                }
+                else
+                {
+                    MessageBox.Show("A sensor did not complete tare. Check its connection and try again.",
+                        "Tare incomplete", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
             StartAcquisitionThread();
@@ -886,6 +891,11 @@ namespace SingleTact_Demo
             if (activeSingleTact.Tare())
             {
                 RefreshFlashSettings_Click(null, null);
+            }
+            else
+            {
+                MessageBox.Show("The sensor did not complete tare. Check its connection and try again.",
+                    "Tare incomplete", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
 
             StartAcquisitionThread();
