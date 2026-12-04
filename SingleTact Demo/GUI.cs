@@ -40,7 +40,7 @@ namespace SingleTact_Demo
         // Poll quickly so that the Windows timer resolution does not become the
         // acquisition bottleneck. Limit the rate per sensor when accepting frames.
         private const int MAX_ACQUISITION_RATE_HZ = 1000;
-        internal const int MAX_RECORDED_SAMPLE_RATE_HZ = 150;
+        internal const int MAX_RECORDED_SAMPLE_RATE_HZ = 105;
 
         private const int ACQUISITION_LOOP_PERIOD_MS = 1000 / MAX_ACQUISITION_RATE_HZ;
         private System.Threading.Timer acquisitionTimer_ = null;
